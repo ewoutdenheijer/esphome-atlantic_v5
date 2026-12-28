@@ -13,7 +13,7 @@ DEPENDENCIES = ["atlantic_v5"]
 CODEOWNERS = ["@jsimonetti"]
 
 AtlanticV5Number = atlantic_v5_ns.class_("AtlanticV5Number", number.Number, cg.Component)
-AtlanticV5TemperatureOverrideNumber = atlantic_v5_ns.class(
+AtlanticV5TemperatureOverrideNumber = atlantic_v5_ns.class_(
     "AtlanticV5TemperatureOverrideNumber", number.Number, cg.Component
 )
 

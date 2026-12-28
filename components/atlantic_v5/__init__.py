@@ -4,17 +4,8 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import pins
 from esphome.components.esp32 import get_esp32_variant
-from esphome.components.esp32.const import (
-    VARIANT_ESP32C2,
-    VARIANT_ESP32C3,
-    VARIANT_ESP32C5,
-    VARIANT_ESP32C6,
-    VARIANT_ESP32C61,
-    VARIANT_ESP32H2,
-    VARIANT_ESP32H4,
-    VARIANT_ESP32H21,
-    VARIANT_ESP32S2,
-)
+from esphome.components.esp32 import const as esp32_const
+from esphome.components.esp32.const import VARIANT_ESP32C3, VARIANT_ESP32S2
 from esphome.const import CONF_ID, CONF_MODE, CONF_RX_PIN, CONF_TIMEOUT, CONF_TX_PIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,6 +48,7 @@ CONF_FORWARD_BAD_CRC = "forward_bad_crc"
 CONF_FRAME_SILENCE = "frame_silence"
 CONF_DIR_SETUP = "dir_setup"
 CONF_DIR_HOLD = "dir_hold"
+CONF_TANK_VOLUME = "tank_volume"
 # Referenced by the read-only-entity platform files (sensor.py etc.) to look up
 # this hub instance.
 CONF_ATLANTIC_V5_ID = "atlantic_v5_id"
@@ -67,16 +59,21 @@ MITM_UNSUPPORTED_VARIANTS = {VARIANT_ESP32C3, VARIANT_ESP32S2}
 # Single-core targets: pinning to a specific core (relay_core)
 # doesn't apply. xTaskCreatePinnedToCore still works with tskNO_AFFINITY, which
 # is what an unset relay_core resolves to on these variants (see to_code).
+# Looked up by name: older ESPHome releases lack the newer variant constants.
 SINGLE_CORE_VARIANTS = {
-    VARIANT_ESP32C2,
-    VARIANT_ESP32C3,
-    VARIANT_ESP32C5,
-    VARIANT_ESP32C6,
-    VARIANT_ESP32C61,
-    VARIANT_ESP32H2,
-    VARIANT_ESP32H4,
-    VARIANT_ESP32H21,
-    VARIANT_ESP32S2,
+    getattr(esp32_const, name)
+    for name in (
+        "VARIANT_ESP32C2",
+        "VARIANT_ESP32C3",
+        "VARIANT_ESP32C5",
+        "VARIANT_ESP32C6",
+        "VARIANT_ESP32C61",
+        "VARIANT_ESP32H2",
+        "VARIANT_ESP32H4",
+        "VARIANT_ESP32H21",
+        "VARIANT_ESP32S2",
+    )
+    if hasattr(esp32_const, name)
 }
 
 # The three bus timing defaults, duplicated from C++ so they show up
@@ -197,6 +194,9 @@ CONFIG_SCHEMA = cv.All(
             # distinguishable from an explicit False so mode: listener can
             # reject it rather than silently ignore it.
             cv.Optional(CONF_FORWARD_BAD_CRC): cv.boolean,
+            # Litres. No default: the appliance's volume is not on the bus, and
+            # the V40 sensors that need it are rejected without it.
+            cv.Optional(CONF_TANK_VOLUME): cv.int_range(min=1),
             # frame_silence must be non-zero: at zero the backstop
             # fires on every tick and no frame ever assembles.
             cv.Optional(CONF_FRAME_SILENCE, default=f"{DEFAULT_FRAME_SILENCE_US}us"): cv.All(
@@ -223,6 +223,8 @@ async def to_code(config):
     )
     cg.add(var.set_timeout(config[CONF_TIMEOUT]))
     cg.add(var.set_frame_silence(config[CONF_FRAME_SILENCE]))
+    if CONF_TANK_VOLUME in config:
+        cg.add(var.set_tank_volume(config[CONF_TANK_VOLUME]))
 
     if config[CONF_MODE] == MODE_MITM:
         for key, setter in ((CONF_HMI, var.set_hmi_uart), (CONF_MAIN, var.set_main_uart)):

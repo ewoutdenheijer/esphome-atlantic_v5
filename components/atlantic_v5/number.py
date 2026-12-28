@@ -12,21 +12,24 @@ from . import CONF_ATLANTIC_V5_ID, CONF_MODE, MODE_MITM, AtlanticV5Component, at
 DEPENDENCIES = ["atlantic_v5"]
 CODEOWNERS = ["@jsimonetti"]
 
-# Controllable entity (ADR 0001): control() writes into the hub's RelayPolicy.
 AtlanticV5Number = atlantic_v5_ns.class_("AtlanticV5Number", number.Number, cg.Component)
+AtlanticV5TemperatureOverrideNumber = atlantic_v5_ns.class(
+    "AtlanticV5TemperatureOverrideNumber", number.Number, cg.Component
+)
 
+CONF_COLD_WATER_TEMPERATURE = "cold_water_temperature"
 CONF_WATER_TEMPERATURE_OVERRIDE = "water_temperature_override"
-
-# 0 means "no override"; the rewrite hook only fires for a non-zero value.
-MIN_VALUE = 0.0
-MAX_VALUE = 100.0
-STEP = 0.1
 
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(CONF_ATLANTIC_V5_ID): cv.use_id(AtlanticV5Component),
-        cv.Optional(CONF_WATER_TEMPERATURE_OVERRIDE): number.number_schema(
+        cv.Optional(CONF_COLD_WATER_TEMPERATURE): number.number_schema(
             AtlanticV5Number,
+            unit_of_measurement=UNIT_CELSIUS,
+            device_class=DEVICE_CLASS_TEMPERATURE,
+        ),
+        cv.Optional(CONF_WATER_TEMPERATURE_OVERRIDE): number.number_schema(
+            AtlanticV5TemperatureOverrideNumber,
             unit_of_measurement=UNIT_CELSIUS,
             device_class=DEVICE_CLASS_TEMPERATURE,
         ),
@@ -42,7 +45,8 @@ def _final_validate(config):
     hub_conf = fconf.get_config_for_path(hub_path)
     if hub_conf[CONF_MODE] != MODE_MITM:
         raise cv.Invalid(
-            "water_temperature_override requires atlantic_v5 mode: mitm (rewriting frames only works in MITM mode)",
+            "water_temperature_override requires atlantic_v5 mode: mitm "
+            "(rewriting frames only works in MITM mode)",
             path=[CONF_WATER_TEMPERATURE_OVERRIDE],
         )
 
@@ -52,11 +56,15 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 async def to_code(config):
     hub = await cg.get_variable(config[CONF_ATLANTIC_V5_ID])
-    if CONF_WATER_TEMPERATURE_OVERRIDE not in config:
-        return
-    conf = config[CONF_WATER_TEMPERATURE_OVERRIDE]
-    var = await number.new_number(
-        conf, min_value=MIN_VALUE, max_value=MAX_VALUE, step=STEP
-    )
-    await cg.register_component(var, conf)
-    cg.add(var.set_parent(hub))
+
+    if CONF_COLD_WATER_TEMPERATURE in config:
+        conf = config[CONF_COLD_WATER_TEMPERATURE]
+        var = await number.new_number(conf, min_value=0.0, max_value=30.0, step=0.1)
+        await cg.register_component(var, conf)
+        cg.add(var.set_parent(hub))
+
+    if CONF_WATER_TEMPERATURE_OVERRIDE in config:
+        conf = config[CONF_WATER_TEMPERATURE_OVERRIDE]
+        var = await number.new_number(conf, min_value=0.0, max_value=100.0, step=0.1)
+        await cg.register_component(var, conf)
+        cg.add(var.set_parent(hub))

@@ -60,6 +60,11 @@ enum EntityId : uint16_t {
   // Assumed, not established - see header::ASSUMED.
   ENT_HMI_MODEL,
   ENT_HEATING_ELEMENT_ACTIVE,
+  // Derived, not wire traffic: computed from water_temperature, setpoint_max
+  // and the user-supplied tank volume (v40.h).
+  ENT_V40_WATER_AVAILABLE,
+  ENT_V40_WATER_CAPACITY,
+  ENT_HOT_WATER_AVAILABLE,
 
   // Diagnostics, off by default. The three framing counters come in two
   // flavours and exactly one flavour is live per mode: the unsuffixed ones in
@@ -90,7 +95,13 @@ enum EntityId : uint16_t {
 // "unknown" for anything outside [0, ENT_COUNT).
 const char *entity_name(EntityId id);
 
-// The init-cadence entities (CONTEXT.md): the ones whose only source is the
+// The contiguous setpoint_min .. evaporator_3_temperature_max block; guarded
+// by test_temp_step against an entity being inserted into it.
+constexpr bool is_temperature(uint16_t id) {
+  return id >= ENT_SETPOINT_MIN && id <= ENT_EVAPORATOR_3_TEMPERATURE_MAX;
+}
+
+// The init-cadence entities (GLOSSARY.md): the ones whose only source is the
 // HMI's initialisation burst, stated once and never repeated. Seven identity
 // strings plus the two setpoint bounds. Listed in enum order, which is the
 // order they are republished in after a restart (ADR 0003).
@@ -235,7 +246,7 @@ static_assert(detail::subset(ASSUMED, ASSUMED_COUNT, MAPPED, MAPPED_COUNT),
               "every header::ASSUMED key must also be in header::MAPPED");
 }  // namespace header
 
-// Where a header key sits in the message catalogue (CONTEXT.md).
+// Where a header key sits in the message catalogue (GLOSSARY.md).
 enum class HeaderClass : uint8_t {
   MAPPED,    // known meaning, derives entities
   UNMAPPED,  // known, expected traffic with no established meaning
@@ -248,7 +259,7 @@ HeaderClass classify_header(uint64_t key);
 
 // True for a header key in header::UNMAPPED: known, expected traffic with no
 // established meaning. A frame whose key is in neither table is an *unknown*
-// frame, the only kind that warrants operator attention (CONTEXT.md).
+// frame, the only kind that warrants operator attention (GLOSSARY.md).
 bool is_unmapped_header(uint64_t key);
 
 }  // namespace atlantic_v5
